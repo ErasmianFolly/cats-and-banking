@@ -1,0 +1,14 @@
+build/
+**/bin/
+**/obj/
+*.dll
+*.pdb
+*.log
+.vs/
+.idea/
+.DS_Store
+Thumbs.db
+.env
+.env.*
+*.user
+*.suo

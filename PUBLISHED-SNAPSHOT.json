@@ -1,0 +1,9 @@
+{
+  "workshopItem": "3840605427",
+  "workshopUrl": "https://steamcommunity.com/sharedfiles/filedetails/?id=3840605427",
+  "snapshot": "Released source snapshot corresponding to the archived Workshop upload",
+  "archiveSha256": "182C641A74C18A50F1E361C55BDC084D636F6CDBA5C997F4C5191E71F585FB73",
+  "publishedDllSha256": "AAC64F44BFE494993C8D05AF46D8EE9DA4DD4D852C199FC4D6C55E10BB9A29D8",
+  "sourceVerification": "Source rebuilt with Roslyn 10.0.403 against Meitou 0.26.3-nightly.20261205.2; full decompiled C# is identical to release DLL. Binary hashes differ because build metadata/paths differ.",
+  "excluded": "Unpublished development and later local changes"
+}

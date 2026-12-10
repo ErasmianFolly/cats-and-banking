@@ -1,0 +1,10 @@
+* text=auto
+*.cs text eol=lf
+*.ps1 text eol=lf
+*.md text eol=lf
+*.json text eol=lf
+*.mod binary
+*.mesh binary
+*.skeleton binary
+*.dds binary
+*.png binary
