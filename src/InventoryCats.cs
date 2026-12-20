@@ -17,8 +17,7 @@ public sealed partial class InventoryCats : IMod
 {
     private const string Cats = "54546-Newwworld.mod";
     private static readonly ConditionalWeakTable<PlayerState, Purse> Purses = new();
-    private static readonly System.Reflection.FieldInfo StoredMoney =
-        AccessTools.Field(typeof(PlayerState), "<Money>k__BackingField");
+    private static readonly ConditionalWeakTable<PlayerFaction, Purse> FactionPurses = new();
 
     [ThreadStatic] private static (PlayerState Player, int Slot)? saleRecipient;
 
@@ -28,12 +27,18 @@ public sealed partial class InventoryCats : IMod
         context.Harmony.Patch(AccessTools.Method(cells, "AddItemCell"),
             postfix: new HarmonyMethod(typeof(InventoryCats), nameof(ShortenStack)));
         InstallSplit(context);
+        InstallCatStackDrag(context);
+        InstallCatsChrome(context);
+        InstallCatboxNotice(context);
+        InstallBoxes(context);
         InstallRobbery(context);
         InstallBank(context);
         InstallCollectors(context);
         InstallPayments(context);
         context.Harmony.Patch(AccessTools.Method(typeof(World), nameof(World.Post), [typeof(string)]),
             prefix: new HarmonyMethod(typeof(InventoryCats), nameof(ReplaceAffordabilityMessage)));
+        context.Harmony.Patch(AccessTools.Method(typeof(World), nameof(World.Post), [typeof(PlayerFaction), typeof(string)]),
+            prefix: new HarmonyMethod(typeof(InventoryCats), nameof(ReplaceFactionAffordabilityMessage)));
         context.Harmony.Patch(AccessTools.Method(typeof(SaveCapture), "WriteCamera"),
             postfix: new HarmonyMethod(typeof(InventoryCats), nameof(SaveCollectiveBalance)));
         context.AddSystem("InventoryCats", _ => new Purse(context.Population.Items), SystemAnchor.End);
@@ -48,7 +53,7 @@ public sealed partial class InventoryCats : IMod
     {
         __state = saleRecipient;
         if (!Purses.TryGetValue(__0.Player, out _)) return true;
-        if (__1.Item.Record == Cats)
+        if (CurrencyRecord(__1.Item.Record))
         {
             __0.Post("Cats are currency and cannot be sold.");
             return false;
@@ -65,7 +70,22 @@ public sealed partial class InventoryCats : IMod
             AccessTools.Method(typeof(InventoryCats), nameof(ReadShopMoney)))
         .MethodReplacer(
             AccessTools.PropertySetter(typeof(PlayerState), nameof(PlayerState.Money)),
-            AccessTools.Method(typeof(InventoryCats), nameof(WriteShopMoney)));
+            AccessTools.Method(typeof(InventoryCats), nameof(WriteShopMoney)))
+        .MethodReplacer(
+            AccessTools.PropertyGetter(typeof(PlayerFaction), nameof(PlayerFaction.Money)),
+            AccessTools.Method(typeof(InventoryCats), nameof(ReadFactionMoney)))
+        .MethodReplacer(
+            AccessTools.PropertySetter(typeof(PlayerFaction), nameof(PlayerFaction.Money)),
+            AccessTools.Method(typeof(InventoryCats), nameof(WriteFactionMoney)));
+
+    private static long ReadFactionMoney(PlayerFaction faction) =>
+        FactionPurses.TryGetValue(faction, out var purse) ? purse.ReadTransaction() : faction.Money;
+
+    private static void WriteFactionMoney(PlayerFaction faction, long amount)
+    {
+        if (FactionPurses.TryGetValue(faction, out var purse)) purse.Set(amount);
+        else faction.Money = amount;
+    }
 
     private static long ReadShopMoney(PlayerState player) =>
         Purses.TryGetValue(player, out var purse) ? purse.ReadTransaction() : player.Money;
@@ -82,6 +102,12 @@ public sealed partial class InventoryCats : IMod
     {
         if (__0 == "You can't afford that." && Purses.TryGetValue(__instance.Player, out _))
             __0 = "Selected character does not have the funds";
+    }
+
+    private static void ReplaceFactionAffordabilityMessage(PlayerFaction __0, ref string __1)
+    {
+        if (__1 == "You can't afford that." && FactionPurses.TryGetValue(__0, out _))
+            __1 = "Selected character does not have the funds";
     }
 
     private static void ShortenStack(List<UiControl> __0, string __1, string __3, int __6)
@@ -128,10 +154,12 @@ public sealed partial class InventoryCats : IMod
 
     private sealed partial class Purse(ItemFactory factory) : IPausedCommandHandler
     {
+        internal ItemInstance? MigrationBox() => factory.Create(LeatherBox);
         private World? world;
         private int tickThread;
         private long balance, collective;
         private long nextCollectiveRefresh;
+        private bool migratedStacks;
         private string collectiveCaption = "c.0";
         public long Collective => Interlocked.Read(ref collective);
         public string CollectiveCaption => Volatile.Read(ref collectiveCaption);
@@ -143,6 +171,11 @@ public sealed partial class InventoryCats : IMod
             {
                 if (command is CatsSplit split) SplitRequests.GetOrCreateValue(current).Enqueue(split.Request);
                 else if (command is CatsBank bank) BankRequests.Enqueue(bank.Request);
+                else if (command is BoxCommand box) ApplyBox(current, box, factory);
+                else if (command is BoxSendCommand send) SendFromBox(current, send);
+                else if (command is CraftCatboxCommand craft) CraftCatbox(current, craft);
+                else if (command is ConvertCats conversion) ConvertCatStack(current, conversion);
+                else if (command is StringAllCats bundle) BundleLooseCats(current, bundle);
             }
             ApplySplits(current);
             if (world is null)
@@ -151,12 +184,15 @@ public sealed partial class InventoryCats : IMod
                 long legacy = current.Player.Money;
                 world = current;
                 Purses.Add(current.Player, this);
+                FactionPurses.Add(current.Player.Seat.Faction, this);
                 if (Total() == 0 && legacy > 0) Deposit(legacy);
             }
             TickBank(current);
+            if (!migratedStacks) { RestackCats(current); migratedStacks = true; }
             foreach (var reply in commands.OfType<CollectorReply>()) ReplyToCollectors(current, reply);
             if (commands.Count > 0) nextCollectiveRefresh = 0;
             Publish();
+            RefreshBox(current);
         }
 
         public void SlowWorld(World current)
@@ -181,14 +217,14 @@ public sealed partial class InventoryCats : IMod
         public void Set(long target)
         {
             if (world is null) return;
-            int? seller = SaleSlot;
-            var payer = seller is int slot ? world.Characters.Cold(slot)?.Inventory : SelectedInventory();
+            int? seller = SaleSlot ?? SelectedSlot();
+            var payer = seller is int slot ? world.Characters.Cold(slot)?.Inventory : null;
             long delta = Math.Max(0, target) - Count(payer);
             if (delta > 0) Deposit(delta, seller);
             else if (delta < 0 && payer is not null)
             {
                 long amount = -delta;
-                Spend(payer, ref amount);
+                Spend(payer, seller ?? -1, ref amount);
             }
             nextCollectiveRefresh = 0;
             Publish();
@@ -207,18 +243,21 @@ public sealed partial class InventoryCats : IMod
             }
             long available = Count(SelectedInventory());
             Interlocked.Exchange(ref balance, available);
-            StoredMoney.SetValue(world.Player, available);
+            world.Player.Seat.Faction.Money = available;
         }
 
-        private Inventory? SelectedInventory()
+        private int? SelectedSlot()
         {
             if (world is not { } current) return null;
             foreach (var id in current.Player.Selection)
                 if (current.Characters.TryResolveNext(id, out int slot) &&
-                    current.Characters.Cold(slot) is { IsPlayer: true, Medical.Dead: not true, Inventory: { } inventory })
-                    return inventory;
+                    current.Characters.Cold(slot) is { IsPlayer: true, Medical.Dead: not true, Inventory: not null })
+                    return slot;
             return null;
         }
+
+        private Inventory? SelectedInventory() =>
+            SelectedSlot() is int slot ? world!.Characters.Cold(slot)?.Inventory : null;
 
         private static long Count(Inventory? inventory)
         {
@@ -226,14 +265,14 @@ public sealed partial class InventoryCats : IMod
             long total = 0;
             foreach (var item in inventory.Items)
             {
-                if (item.Record == Cats) total += item.Quantity;
+                if (PhysicalCurrency(item)) total += (long)item.Quantity * Denomination(item.Record);
                 if (item.Contents is { } contents) total += Count(contents);
             }
             return total;
         }
 
         public long Total() => world is null ? 0 : Owners(world).Sum(owner => Count(owner.Inventory));
-        private static IEnumerable<(int Slot, Inventory Inventory)> Owners(World current)
+        internal static IEnumerable<(int Slot, Inventory Inventory)> Owners(World current)
         {
             var table = current.Characters;
             for (int slot = 0; slot < table.HighWater; slot++)
@@ -245,43 +284,20 @@ public sealed partial class InventoryCats : IMod
         private void Deposit(long amount, int? seller = null)
         {
             if (world is not { } current) return;
-            var owners = Owners(current).Where(owner => seller is null || owner.Slot == seller).ToArray();
-            var selected = current.Player.Selection;
-            var recipient = owners.FirstOrDefault(owner => selected.Any(id => id.Slot == owner.Slot));
-            if (recipient.Inventory is null && owners.Length > 0) recipient = owners[0];
+            seller ??= SelectedSlot();
+            var recipient = seller is int slot
+                ? (Slot: slot, Inventory: current.Characters.Cold(slot)?.Inventory)
+                : Owners(current).FirstOrDefault();
 
             while (amount > 0)
             {
                 int quantity = (int)Math.Min(amount, int.MaxValue);
                 if (factory.Create(Cats, quantity) is not { } coins)
                     throw new InvalidOperationException("Cats inventory item is unavailable.");
-                foreach (var owner in owners.OrderByDescending(owner => owner.Slot == recipient.Slot))
-                    if (owner.Inventory.Add(coins)) { coins = null; break; }
-                if (coins is not null)
-                {
-                    var at = recipient.Inventory is not null
-                        ? current.Characters.Next[recipient.Slot].Position
-                        : default;
-                    current.GroundItems.Drop(coins, at, 0);
-                    current.Post("No room for all the Cats. The remaining coins were dropped.");
-                }
+                int dropSlot = seller ?? (recipient.Inventory is not null ? recipient.Slot : -1);
+                DeliverLooseCats(current, dropSlot, recipient.Inventory, coins);
                 amount -= quantity;
-            }
-        }
-
-        private static void Spend(Inventory inventory, ref long amount)
-        {
-            for (int i = inventory.Items.Count - 1; i >= 0 && amount > 0; i--)
-            {
-                var item = inventory.Items[i];
-                if (item.Contents is { } contents) Spend(contents, ref amount);
-                if (item.Record != Cats || amount == 0) continue;
-                int used = (int)Math.Min(amount, item.Quantity);
-                item.Quantity -= used;
-                amount -= used;
-                if (item.Quantity == 0) inventory.Items.RemoveAt(i);
             }
         }
     }
 }
-

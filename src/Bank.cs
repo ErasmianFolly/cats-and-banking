@@ -173,21 +173,21 @@ public sealed partial class InventoryCats
                         if (deposit == 0) { current.Post("No Cats could be deposited."); break; }
                         if (savings == 0) interestDue = now + Week;
                         long remove = deposit;
-                        Spend(inventory, ref remove);
+                        Spend(inventory, slot, ref remove);
                         savings += deposit - remove;
                         CollectOverdueSavings(current);
                         current.Post($"Deposited {deposit - remove:N0} Cats.");
                         break;
                     case BankAction.Withdraw:
-                        long withdrawal = GiveBankCash(inventory, Math.Min(request.Amount, (int)decimal.Floor(savings)));
+                        long withdrawal = GiveBankCash(current, slot, inventory, Math.Min(request.Amount, (int)decimal.Floor(savings)));
                         savings -= withdrawal;
                         if (savings < 1) { savings = 0; interestDue = 0; }
                         current.Post(withdrawal > 0 ? $"Withdrew {withdrawal:N0} Cats." :
-                            "No Cats could be withdrawn. Check your balance and inventory space.");
+                            "No Cats could be withdrawn. Check your balance.");
                         break;
                     case BankAction.Borrow:
-                        loan = GiveBankCash(inventory, Math.Min(request.Amount, limit));
-                        if (loan == 0) { current.Post("There is no room for the loan in your inventory."); break; }
+                        loan = GiveBankCash(current, slot, inventory, Math.Min(request.Amount, limit));
+                        if (loan == 0) { current.Post("The bank could not issue that loan."); break; }
                         loanDue = now + Week;
                         defaulted = false;
                         raidQueued = false;
@@ -200,7 +200,7 @@ public sealed partial class InventoryCats
                         if (loan == 0) { current.Post("There is no outstanding bank loan."); break; }
                         long payment = Math.Min(loan, carried);
                         long remaining = payment;
-                        Spend(inventory, ref remaining);
+                        Spend(inventory, slot, ref remaining);
                         loan -= (int)(payment - remaining);
                         if (loan == 0 && defaulted)
                         {
@@ -274,10 +274,11 @@ public sealed partial class InventoryCats
             raidQueued = true;
         }
 
-        private int GiveBankCash(Meitou.Simulation.Items.Inventory inventory, int amount)
+        private int GiveBankCash(World current, int slot, Meitou.Simulation.Items.Inventory inventory, int amount)
         {
             if (amount <= 0 || factory.Create(Cats, amount) is not { } coins) return 0;
-            return inventory.Add(coins) ? amount : amount - coins.Quantity;
+            DeliverLooseCats(current, slot, inventory, coins);
+            return amount;
         }
 
         public void Write(Stream stream)
@@ -293,6 +294,9 @@ public sealed partial class InventoryCats
             writer.Write(borrowerName);
             writer.Write(raidQueued);
             WriteDemands(writer);
+            // Optional trailer keeps existing bank saves readable by older builds.
+            int notice = Volatile.Read(ref catboxNotice);
+            if (notice != 0) writer.Write((byte)notice);
         }
 
         public void Read(Stream stream)
@@ -309,7 +313,8 @@ public sealed partial class InventoryCats
             borrowerName = reader.ReadString();
             raidQueued = version >= 2 && reader.ReadBoolean();
             ReadDemands(reader, version);
+            int notice = version == 3 ? reader.BaseStream.ReadByte() : -1;
+            Volatile.Write(ref catboxNotice, notice is NoticePending or NoticeAcknowledged ? notice : 0);
         }
     }
 }
-

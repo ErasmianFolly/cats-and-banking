@@ -114,7 +114,7 @@ public sealed partial class InventoryCats
             if (!reply.Pay) { Assault(current, raid); return; }
             if (Count(inventory) < loan) { current.Post("Selected character does not have the funds"); return; }
             long payment = loan;
-            Spend(inventory, ref payment);
+            Spend(inventory, customer, ref payment);
             if (payment != 0) throw new InvalidOperationException("Debt payment inventory changed during collection.");
             int paid = loan;
             loan = 0;
@@ -144,5 +144,3 @@ public sealed partial class InventoryCats
         }
     }
 }
-
-

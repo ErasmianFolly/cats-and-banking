@@ -1,0 +1,22 @@
+material CatsLeatherBox
+{
+ technique
+ {
+  pass
+  {
+   ambient 0.6 0.6 0.6
+   diffuse 1 1 1 1
+   specular 0.08 0.08 0.08 1 12
+   texture_unit DiffuseMap
+   {
+    texture_alias diffuseMap
+    texture CatsLeatherBox_d.png
+   }
+   texture_unit NormalMap
+   {
+    texture_alias normalMap
+    texture CatsLeatherBox_n.png
+   }
+  }
+ }
+}

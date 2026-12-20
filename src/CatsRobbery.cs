@@ -25,7 +25,7 @@ public sealed partial class InventoryCats
 
         foreach (var grid in CoinGrids(source))
             foreach (var item in grid.Items)
-                if (PhysicalCats(item) && !__2.Contains(item))
+                if (PhysicalCurrency(item) && !__2.Contains(item))
                     __2.Add(item);
     }
     private static void ConfiscateCats(World __0, CharacterCold __1, int __2, int __3)
@@ -44,12 +44,13 @@ public sealed partial class InventoryCats
         foreach (var grid in CoinGrids(source))
             foreach (var item in grid.Items.ToArray())
             {
-                if (!PhysicalCats(item)) continue;
-                int original = item.Quantity;
+                if (!PhysicalCurrency(item)) continue;
+                int denomination = Denomination(item.Record);
+                long original = (long)item.Quantity * denomination;
                 if (captor is { IsPlayer: false, Inventory: { } destination })
                     InventoryCommands.MoveInto(grid, item, 0, destination, bagFirst: false, out _, captor);
                 if (grid.Items.Remove(item) && squad is not null)
-                    squad.Money += item.Quantity;
+                    squad.Money += (long)item.Quantity * denomination;
                 seized += original;
             }
         if (seized > 0) __0.Post($"{__1.Name}'s captors seized {seized:N0} Cats.");
@@ -58,10 +59,11 @@ public sealed partial class InventoryCats
     private static IEnumerable<Inventory> CoinGrids(Inventory root)
     {
         yield return root;
-        if (root.Backpack?.Contents is { } bag) yield return bag;
+        foreach (var item in root.Items)
+            if (item.Contents is { } bag)
+                foreach (var grid in CoinGrids(bag)) yield return grid;
     }
 
     private static bool PhysicalCats(ItemInstance item) =>
         item.Record == Cats && item.ItemFunction == 0 && item.Quantity > 0;
 }
-

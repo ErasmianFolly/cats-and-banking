@@ -13,4 +13,3 @@ public sealed partial class InventoryCats
     private static void QueueBank(World world, BankRequest request) =>
         world.Commands.Enqueue(new CatsBank(request) { Tick = world.Tick });
 }
-

@@ -1,32 +1,54 @@
-# Cats and Banking — Meitou
+# Cats and Banking for Meitou
 
-Source for the published [Cats and Banking Workshop mod](https://steamcommunity.com/sharedfiles/filedetails/?id=3840605427), by [ErasmianFolly](https://github.com/ErasmianFolly).
+[Download the ready-to-install ZIP](https://github.com/ErasmianFolly/cats-and-banking/releases/latest) · [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3840605427) · [ErasmianFolly](https://github.com/ErasmianFolly)
 
-This repository is a released-source snapshot, not the author's unpublished development branch. It corresponds to the archived Workshop release whose `InventoryCats.dll` SHA-256 is:
+Cats are physical currency. The HUD shows your party total across squads. Each character spends the money they carry, including money inside a Catbox.
 
-```text
-AAC64F44BFE494993C8D05AF46D8EE9DA4DD4D852C199FC4D6C55E10BB9A29D8
-```
+## Install or update
 
-## What it does
+This release targets single-player Meitou 0.39.x and was tested on 0.39.0. Back up your save first.
 
-Cats are inventory currency carried by individual characters. The HUD shows the party total, while transactions use the relevant character's money. The mod also provides stack splitting, nearby squad transfers, currency-aware robbery and Traders Guild banking with deposits, withdrawals, interest, loans and debt collection.
+1. Download the Cats and Banking ZIP under **Releases**. GitHub’s automatic source archives require a build.
+2. Close Meitou and extract the folder into Kenshi/mods. Check that the manifest is at `Kenshi/mods/Cats and Banking/meitou.json`.
+3. Enable one copy in the launcher. Disable the Workshop copy if installing manually.
 
-## Source and release correspondence
+**Upgrading an older save** — Before updating, move oversized stacks from pack animals to human characters. Leave a free 2×2 space for each 20,000 Cats or part thereof. The first load attempts to pack oversized stacks into free Catboxes. When there is insufficient room, the original stacks stay intact. Check balances before overwriting your previous save.
 
-The original seven source files were recovered from the pre-development backup matching the archived release DLL. They were rebuilt with Roslyn from SDK 10.0.403 against Meitou `0.26.3-nightly.20261205.2`. The complete decompiled C# of that rebuild matched the released DLL's decompiled C# exactly. Binary hashes can differ because compiler/build metadata and paths differ; this is not a claim of a byte-for-byte reproducible binary build. See `PUBLISHED-SNAPSHOT.json`.
+## Carrying money
 
-`src/` contains the mod code. `mod/` contains the released FCS data and manifest. Meitou, Harmony and other dependencies are referenced from an installed Meitou runtime and are not redistributed. Compiled DLLs, PDBs, saves and machine-specific settings are excluded from Git.
+| Storage | Capacity | Inventory size |
+|---|---:|---:|
+| Loose Cats | 100 per stack | 1×1 |
+| String of Cats | 100 per string, 10 strings per stack | 2×1 |
+| Leather Cats Box | 20,000 in 20 stacks | 2×2 |
 
-## Build
+Right-click loose Cats to split them, send them to a nearby squadmate, string them together or craft a Catbox from five Leather. Right-click a string to untie it. Shops automatically make change. If there is no room for change in inventory or a Catbox, look on the ground at the character’s feet.
 
-Install PowerShell 7 and a .NET SDK (10 or later), and obtain Meitou separately. Run:
+A Catbox reduces the weight of its coins by 70%. Right-click it to open it or drag currency onto it. You can send stacks directly from the box. Drag a currency stack to move it all or hold Shift to move one item.
 
-```powershell
+## Banking
+
+Right-click a bank guard at Trader’s Edge to deposit, withdraw, borrow or repay. Each 20 points of Traders Guild relations earns 1% weekly interest, up to 5%. Interest applies to the balance at the weekly payment time. The seven-day loan limit is 500 Cats per positive relation point.
+
+At the deadline the bank applies savings to the debt. An unpaid balance can trigger a bounty, a relations penalty and a United Cities collection raid. Collectors offer a final chance to pay. Overdue borrowers cannot earn interest or borrow again.
+
+## Known limitations
+
+- Older saves can put a free Catbox in an animal’s inaccessible main inventory. Move large stacks before upgrading as described above.
+- Renaming a borrower before default can redirect the bounty to another squad member.
+- Online play and transfers between player factions are unsupported.
+
+## Build from source
+
+Install PowerShell 7, a .NET SDK (tested with 10.0.403) and Meitou 0.39.0. Run the following from the repository root.
+
+~~~powershell
 pwsh -File ./Build.ps1 -MeitouPath "C:\path\to\Meitou\runtime"
-```
+~~~
 
-The recommended reference runtime is `0.26.3-nightly.20261205.2`. If it is installed in Meitou's default versions directory, `pwsh -File ./Build.ps1` finds it automatically. Output is `build/InventoryCats.dll`; building does not install or launch anything. For an existing installation, use the matching Workshop mod's data and manifest alongside the DLL. Back up saves before replacing mod versions.
+If 0.39.0 is installed in the default versions folder, omit the path argument. Copy build/InventoryCats.dll alongside the contents of mod/ in a folder named Cats and Banking. The build does not launch or install the game.
+
+PUBLISHED-SNAPSHOT.json records the release checksums and source verification. Meitou and Harmony are referenced from your runtime.
 
 ## Licence and attribution
 

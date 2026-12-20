@@ -22,6 +22,8 @@ public sealed partial class InventoryCats
             "Factions.SquadManagement", "DebugCheats"];
         var get = AccessTools.PropertyGetter(typeof(PlayerState), nameof(PlayerState.Money));
         var set = AccessTools.PropertySetter(typeof(PlayerState), nameof(PlayerState.Money));
+        var getFaction = AccessTools.PropertyGetter(typeof(PlayerFaction), nameof(PlayerFaction.Money));
+        var setFaction = AccessTools.PropertySetter(typeof(PlayerFaction), nameof(PlayerFaction.Money));
         foreach (string name in names)
         {
             var type = typeof(World).Assembly.GetType("Meitou.Simulation." + name)!;
@@ -30,7 +32,7 @@ public sealed partial class InventoryCats
             {
                 if (method.GetMethodBody() is null) continue;
                 var code = PatchProcessor.GetOriginalInstructions(method);
-                if (!code.Any(i => i.Calls(get) || i.Calls(set))) continue;
+                if (!code.Any(i => i.Calls(get) || i.Calls(set) || i.Calls(getFaction) || i.Calls(setFaction))) continue;
                 PaymentOwners[method] = OwnerResolver(type, method);
                 context.Harmony.Patch(method,
                     prefix: new HarmonyMethod(typeof(InventoryCats), nameof(BeginPayment)),
@@ -47,7 +49,12 @@ public sealed partial class InventoryCats
         if (participant < 0 && type.Name == "BedSystem")
             participant = Array.FindIndex(parameters, p => p.Name == "slot");
         int person = Array.FindIndex(parameters, p => p.ParameterType == typeof(CharacterCold));
-        var customer = type == typeof(TradeSystem) ? AccessTools.Field(type, "_customer") : null;
+        int window = Array.FindIndex(parameters, p => p.ParameterType.Name == "TradeWindow");
+        int seat = Array.FindIndex(parameters, p => p.ParameterType == typeof(PlayerSeat));
+        var tradeWindowOf = type == typeof(TradeSystem) && window < 0 && seat >= 0
+            ? AccessTools.Method(type, "WindowOf", [typeof(World), typeof(PlayerSeat)]) : null;
+        var windowType = window >= 0 ? parameters[window].ParameterType : tradeWindowOf?.ReturnType;
+        var customer = windowType is null ? null : AccessTools.PropertyGetter(windowType, "Customer");
         var open = type.Name == "DialogueSystem" ? AccessTools.Field(type, "_open") :
             type.Name == "CharacterTrading" ? AccessTools.Field(type, "_characterTrade") : null;
         int trade = Array.FindIndex(parameters, p => p.ParameterType.Name == "CharacterTrade");
@@ -55,7 +62,8 @@ public sealed partial class InventoryCats
         var openPlayer = open is null ? null : PlayerMember(open.FieldType);
         return (world, instance, args) =>
         {
-            if (customer?.GetValue(instance) is CharacterId id) return PlayerSlot(world, id);
+            object? shop = window >= 0 ? args[window] : tradeWindowOf?.Invoke(instance, [world, args[seat]]);
+            if (shop is not null && customer?.Invoke(shop, null) is CharacterId id) return PlayerSlot(world, id);
             if (participant >= 0)
             {
                 if (args[participant] is CharacterId actor) return PlayerSlot(world, actor);
@@ -91,9 +99,10 @@ public sealed partial class InventoryCats
         if (world is null || !Purses.TryGetValue(world.Player, out _)) return true;
         if (__originalMethod.DeclaringType == typeof(TradeSystem))
         {
-            bool blocked = __args.OfType<SellItem>().Any(s => s.Item.Record == Cats);
+            bool blocked = __args.OfType<SellItem>().Any(s => CurrencyRecord(s.Item.Record));
             if (__originalMethod.Name is "AffordHeld" or "PayHeld" &&
-                __args.OfType<ItemInstance>().FirstOrDefault()?.Record == Cats && __args.LastOrDefault() is true)
+                __args.OfType<ItemInstance>().FirstOrDefault() is { } item && CurrencyRecord(item.Record) &&
+                __args.LastOrDefault() is true)
                 blocked = true;
             if (blocked) { world.Post("Cats are currency and cannot be sold."); return false; }
         }
@@ -102,4 +111,3 @@ public sealed partial class InventoryCats
         return true;
     }
 }
-

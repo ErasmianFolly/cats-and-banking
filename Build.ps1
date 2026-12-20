@@ -1,7 +1,7 @@
 param([string]$MeitouPath)
 $ErrorActionPreference='Stop'
 $repo=$PSScriptRoot
-$preferred='0.26.3-nightly.20261205.2'
+$preferred='0.39.0'
 if(!$MeitouPath){
  $versions=Join-Path $env:LOCALAPPDATA 'Meitou/versions'
  $MeitouPath=Join-Path $versions $preferred
