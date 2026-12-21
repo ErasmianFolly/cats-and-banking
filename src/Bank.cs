@@ -64,12 +64,13 @@ public sealed partial class InventoryCats
         private bool defaulted, raidQueued;
         private string borrowerRecord = "", borrowerName = "";
 
-        private void TickBank(World current)
+        private int TickBank(World current)
         {
             if (tradersGuild < 0 || current.Systems.OfType<CrimeSystem>().FirstOrDefault() is not { } crime ||
-                !crime.Relations.Contains(tradersGuild) || !crime.Relations.Contains(current.Player.Faction)) return;
+                !crime.Relations.Contains(tradersGuild) || !crime.Relations.Contains(current.Player.Faction)) return -1;
             double now = current.GameHours;
-            int percent = (int)(Math.Clamp(crime.Relations.Get(current.Player.Faction, tradersGuild), 0f, 100f) / 20);
+            int GuildRate() => (int)(Math.Clamp(crime.Relations.Get(current.Player.Faction, tradersGuild), 0f, 100f) / 20);
+            int percent = GuildRate();
             // Savings settle a due loan before applying penalties or scheduling collectors.
             if (loan > 0 && (defaulted || now >= loanDue)) CollectOverdueSavings(current, due: true);
             if (loan > 0 && !defaulted && now >= loanDue)
@@ -85,6 +86,7 @@ public sealed partial class InventoryCats
                     bounty.RaisedTick = current.Tick;
                     PlayerRelations.Add(current, crime.Relations, current.Player.Faction, tradersGuild, -20, new RelationCause(RelationCauseType.Trade));
                     defaulted = true;
+                    SupplyLinesBank.Report(current.Systems, 0, overdue: loan);
                     current.Post("Bank loan overdue. The Traders Guild put a bounty on the borrower.");
                 }
             }
@@ -130,6 +132,7 @@ public sealed partial class InventoryCats
                         continue;
                     }
                     limit = (int)(Math.Clamp(crime.Relations.Get(current.Player.Faction, tradersGuild), 0f, 100f) * 500);
+                    limit = SupplyLinesBank.Credit(current.Systems, limit);
                     if (limit == 0)
                     {
                         current.Post("The bank requires positive Traders Guild relations to lend.");
@@ -175,12 +178,14 @@ public sealed partial class InventoryCats
                         long remove = deposit;
                         Spend(inventory, slot, ref remove);
                         savings += deposit - remove;
+                        SupplyLinesBank.Report(current.Systems, deposit - remove);
                         CollectOverdueSavings(current);
                         current.Post($"Deposited {deposit - remove:N0} Cats.");
                         break;
                     case BankAction.Withdraw:
                         long withdrawal = GiveBankCash(current, slot, inventory, Math.Min(request.Amount, (int)decimal.Floor(savings)));
                         savings -= withdrawal;
+                        SupplyLinesBank.Report(current.Systems, -withdrawal);
                         if (savings < 1) { savings = 0; interestDue = 0; }
                         current.Post(withdrawal > 0 ? $"Withdrew {withdrawal:N0} Cats." :
                             "No Cats could be withdrawn. Check your balance.");
@@ -194,6 +199,7 @@ public sealed partial class InventoryCats
                         nextRaidAttempt = 0;
                         borrowerRecord = customer.RecordId;
                         borrowerName = customer.Name;
+                        SupplyLinesBank.Report(current.Systems, -loan);
                         current.Post($"Borrowed {loan:N0} Cats. Repayment is due in seven days.");
                         break;
                     case BankAction.Repay:
@@ -202,6 +208,7 @@ public sealed partial class InventoryCats
                         long remaining = payment;
                         Spend(inventory, slot, ref remaining);
                         loan -= (int)(payment - remaining);
+                        SupplyLinesBank.Report(current.Systems, payment - remaining);
                         if (loan == 0 && defaulted)
                         {
                             defaulted = false;
@@ -213,6 +220,8 @@ public sealed partial class InventoryCats
                         break;
                 }
             }
+            // Default can change relations during this tick. Collectors may still clear the debt.
+            return GuildRate();
         }
 
         private void CollectOverdueSavings(World current, bool due = false)

@@ -187,9 +187,10 @@ public sealed partial class InventoryCats : IMod
                 FactionPurses.Add(current.Player.Seat.Faction, this);
                 if (Total() == 0 && legacy > 0) Deposit(legacy);
             }
-            TickBank(current);
+            int guildRate = TickBank(current);
             if (!migratedStacks) { RestackCats(current); migratedStacks = true; }
             foreach (var reply in commands.OfType<CollectorReply>()) ReplyToCollectors(current, reply);
+            CatsAndBanking.BankingApi.Publish(current, savings, loan, loanDue, defaulted, guildRate, interestDue);
             if (commands.Count > 0) nextCollectiveRefresh = 0;
             Publish();
             RefreshBox(current);

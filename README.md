@@ -1,3 +1,11 @@
+# Supply Lines integration preview
+
+**Source for review with PZA** · [All hooks and C# example](BankingApi.md) · [Discussion #1](https://github.com/ErasmianFolly/cats-and-banking/issues/1) · [Compare with the stable release](https://github.com/ErasmianFolly/cats-and-banking/compare/meitou-0.39.0...supply-lines-preview)
+
+This branch adds an optional connection to Supply Lines EconomyApi v4 and a read-only BankingApi v1. To test it, follow [Build from source](#build-from-source) on this branch. The release ZIP, Workshop link and published checksums below refer to the stable version. The preview builds against Meitou 0.39.0 and has passed isolated checks. Testing both mods together in-game is pending.
+
+---
+
 # Cats and Banking for Meitou
 
 [Download the ready-to-install ZIP](https://github.com/ErasmianFolly/cats-and-banking/releases/latest) · [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3840605427) · [ErasmianFolly](https://github.com/ErasmianFolly)

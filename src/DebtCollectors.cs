@@ -118,6 +118,7 @@ public sealed partial class InventoryCats
             if (payment != 0) throw new InvalidOperationException("Debt payment inventory changed during collection.");
             int paid = loan;
             loan = 0;
+            SupplyLinesBank.Report(current.Systems, paid);
             defaulted = false;
             interestDue = savings > 0 ? current.GameHours + Week : 0;
             CancelPendingDebtRaid(current);
